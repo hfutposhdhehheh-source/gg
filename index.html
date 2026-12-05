@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Lua Obfuscator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f5f4f1;
+  --panel: #ffffff;
+  --elevated: #eceae5;
+  --border: #ddd9d0;
+  --text: #1c1a17;
+  --text-dim: #716b60;
+  --accent: #6b4cff;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(107, 76, 255, 0.1);
+  --ok: #16a34a;
+  --err: #dc2626;
+  --mono: "JetBrains Mono", "SFMono-Regular", Consolas, Menlo, monospace;
+  --sans: "Inter", -apple-system, "Segoe UI", "Noto Sans Thai", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d0c10;
+    --panel: #15141a;
+    --elevated: #1b1a21;
+    --border: #2a2831;
+    --text: #ece9f3;
+    --text-dim: #938da3;
+    --accent: #9b82ff;
+    --accent-fg: #0d0c10;
+    --accent-soft: rgba(155, 130, 255, 0.14);
+    --ok: #22c55e;
+    --err: #ef4444;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d0c10;
+  --panel: #15141a;
+  --elevated: #1b1a21;
+  --border: #2a2831;
+  --text: #ece9f3;
+  --text-dim: #938da3;
+  --accent: #9b82ff;
+  --accent-fg: #0d0c10;
+  --accent-soft: rgba(155, 130, 255, 0.14);
+  --ok: #22c55e;
+  --err: #ef4444;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+}
+
+.app { display: flex; flex-direction: column; min-height: 100vh; }
+
+/* B1: Compact Header */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; font-family: "Space Grotesk", var(--sans); }
+.brand-mark {
+  font-family: var(--mono);
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.topbar-meta { font-size: 12px; color: var(--text-dim); margin-right: 4px; }
+
+/* B10: Responsive 3 -> 2 -> 1 columns */
+.workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 290px 1fr;
+  gap: 1px;
+  background: var(--border);
+}
+.panel { background: var(--panel); display: flex; flex-direction: column; min-width: 0; position: relative; }
+.panel-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 14px; border-bottom: 1px solid var(--border);
+}
+.panel-header h2 {
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--text-dim); margin: 0; font-weight: 700;
+}
+.panel-actions { display: flex; gap: 6px; align-items: center; }
+
+.code-area {
+  flex: 1;
+  width: 100%;
+  min-height: 260px;
+  resize: none;
+  border: none;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 14px;
+  tab-size: 2;
+}
+.code-area::placeholder { color: var(--text-dim); opacity: 0.7; }
+
+/* B8: Drag & Drop highlight */
+.editor-panel.drag-over .code-area {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+  background: var(--accent-soft);
+}
+
+.panel-footer {
+  padding: 6px 14px; font-size: 11.5px; color: var(--text-dim);
+  border-top: 1px solid var(--border); display: flex; justify-content: space-between;
+}
+
+/* B4: Compact Option Cards + Tooltip */
+.options-panel { overflow-y: auto; padding: 12px; gap: 10px; }
+.options-panel .panel-header { padding: 0 0 8px 0; border-bottom: none; }
+.option-group { display: flex; flex-direction: column; gap: 8px; }
+
+.option-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 10px; background: var(--elevated); border: 1px solid var(--border);
+  border-radius: 8px; cursor: pointer; position: relative;
+}
+.option-row span { display: flex; flex-direction: column; gap: 1px; }
+.option-row strong { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
+.option-row small { font-size: 11px; color: var(--text-dim); line-height: 1.3; }
+.option-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); flex-shrink: 0; }
+.option-row-slider, .option-row-text { flex-direction: column; align-items: stretch; cursor: default; }
+.option-row input[type="range"] { width: 100%; margin-top: 6px; accent-color: var(--accent); }
+.option-row input[type="text"] {
+  margin-top: 6px; width: 100%; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text); padding: 6px 8px; font-size: 12.5px; font-family: var(--sans);
+}
+.option-row input[type="text"]:focus { outline: none; border-color: var(--accent); }
+
+.tip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 50%; font-size: 10px;
+  background: var(--border); color: var(--text-dim); cursor: help;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  font-family: var(--sans); font-size: 12.5px; font-weight: 600; border-radius: 7px;
+  border: 1px solid var(--border); background: var(--elevated); color: var(--text);
+  padding: 6px 10px; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-ghost { background: transparent; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); padding: 9px 14px; font-size: 13.5px; }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn-block { width: 100%; margin-top: 4px; }
+.btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+.disclaimer {
+  font-size: 11px; color: var(--text-dim); line-height: 1.45; margin: 4px 0 0 0;
+  padding: 8px 10px; background: var(--elevated); border: 1px solid var(--border); border-radius: 8px;
+}
+
+/* B3: Toast Notifications */
+.toast-container {
+  position: fixed; bottom: 16px; right: 16px; z-index: 9999;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.toast {
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  border-left: 4px solid var(--accent); border-radius: 8px;
+  padding: 10px 14px; font-size: 12.5px; font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.16);
+  animation: toastIn 0.2s ease forwards;
+  max-width: 340px;
+}
+.toast.ok { border-left-color: var(--ok); }
+.toast.err { border-left-color: var(--err); }
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 1100px) {
+  .workspace { grid-template-columns: 1fr 1fr; }
+  .options-panel { grid-column: 1 / -1; order: 3; }
+}
+@media (max-width: 760px) {
+  .workspace { grid-template-columns: 1fr; }
+  .options-panel { grid-column: auto; order: 2; }
+  .output-panel { order: 3; }
+  .topbar-meta { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">&lt;/&gt;</span>
+      <span>Lua Obfuscator</span>
+    </div>
+    <div class="topbar-actions">
+      <span class="topbar-meta">ทำงานในเบราว์เซอร์ 100%</span>
+      <button id="btn-format" class="btn btn-ghost" title="จัดรูปแบบโค้ด Lua">Format</button>
+      <button id="btn-syntax" class="btn btn-ghost" title="ตรวจสอบ Syntax เบื้องต้น">Test Syntax</button>
+      <button id="theme-toggle" class="btn btn-ghost" title="สลับธีม Light/Dark">ธีม</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="panel editor-panel" id="editor-panel">
+      <div class="panel-header">
+        <h2>Input</h2>
+        <div class="panel-actions">
+          <label class="btn btn-ghost" for="file-input">Upload .lua</label>
+          <input id="file-input" type="file" accept=".lua,.txt" hidden />
+          <button id="clear-input" class="btn btn-ghost">Clear</button>
+        </div>
+      </div>
+      <textarea id="input-code" class="code-area" spellcheck="false"
+        placeholder="-- วางโค้ด Lua ที่นี่ หรือลากไฟล์ .lua มาวาง (Ctrl+Enter เพื่อ Obfuscate)"></textarea>
+      <div class="panel-footer">
+        <span id="input-stats">0 บรรทัด · 0 ตัวอักษร</span>
+        <span>Ctrl+Enter = Obfuscate</span>
+      </div>
+    </section>
+
+    <section class="panel options-panel">
+      <div class="panel-header"><h2>ตัวเลือก</h2></div>
+      <div class="option-group">
+        <label class="option-row" title="ลบ comment และช่องว่างส่วนเกินออกอย่างปลอดภัย">
+          <span><strong>Minify <span class="tip">?</span></strong><small>ลบ comment และช่องว่าง</small></span>
+          <input type="checkbox" id="opt-minify" checked />
+        </label>
+        <label class="option-row" title="เปลี่ยนชื่อตัวแปร local, พารามิเตอร์ และตัวแปรใน for loop แยกตาม scope">
+          <span><strong>Rename variables <span class="tip">?</span></strong><small>เปลี่ยนชื่อ local / พารามิเตอร์</small></span>
+          <input type="checkbox" id="opt-rename" checked />
+        </label>
+        <label class="option-row" title="เปลี่ยนชื่อ local function ด้วย">
+          <span><strong>Rename functions <span class="tip">?</span></strong><small>เปลี่ยนชื่อฟังก์ชัน local</small></span>
+          <input type="checkbox" id="opt-rename-functions" />
+        </label>
+        <label class="option-row" title="เข้ารหัสข้อความเป็น byte array (รองรับ UTF-8/ภาษาไทย) ถอดตอนรัน">
+          <span><strong>Encrypt strings <span class="tip">?</span></strong><small>เข้ารหัสข้อความ (UTF-8)</small></span>
+          <input type="checkbox" id="opt-encrypt" checked />
+        </label>
+        <label class="option-row" title="แทรกโค้ดหลอกในตำแหน่งที่ปลอดภัยไม่กระทบการทำงาน">
+          <span><strong>Junk code <span class="tip">?</span></strong><small>แทรกโค้ดหลอก (Statement-safe)</small></span>
+          <input type="checkbox" id="opt-junk" checked />
+        </label>
+        <div class="option-row option-row-slider" id="junk-density-row">
+          <span><strong>ความถี่ Junk code</strong><small id="junk-density-label">ปานกลาง (8%)</small></span>
+          <input type="range" id="opt-junk-density" min="0" max="50" value="8" />
+        </div>
+        <div class="option-row option-row-slider">
+          <span><strong>ความยาวชื่อสุ่ม</strong><small id="name-length-label">5 ตัวอักษร (lI1O0)</small></span>
+          <input type="range" id="opt-name-length" min="3" max="12" value="5" />
+        </div>
+        <label class="option-row option-row-text" title="ฝังลายน้ำทั้งแบบ comment marker และ decoder call จริง">
+          <span><strong>Watermark (ไม่บังคับ)</strong><small>ฝังรหัสอ้างอิงในไฟล์</small></span>
+          <input type="text" id="opt-watermark" placeholder="เช่น ชื่อผู้รับ หรือรหัสอ้างอิง" />
+        </label>
+      </div>
+      <button id="run-obfuscate" class="btn btn-primary btn-block">Obfuscate</button>
+      <p class="disclaimer">obfuscation ทำให้อ่านยากขึ้นเท่านั้น ควรทดสอบโค้ดที่ได้ก่อนนำไปใช้งานจริง</p>
+    </section>
+
+    <section class="panel output-panel">
+      <div class="panel-header">
+        <h2>Output</h2>
+        <div class="panel-actions">
+          <button id="copy-output" class="btn btn-ghost" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            Copy
+          </button>
+          <button id="download-output" class="btn btn-ghost" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download
+          </button>
+        </div>
+      </div>
+      <textarea id="output-code" class="code-area" spellcheck="false" readonly placeholder="ผลลัพธ์หลัง obfuscate จะแสดงที่นี่"></textarea>
+      <div class="panel-footer"><span id="output-stats">&nbsp;</span></div>
+    </section>
+  </main>
+</div>
+<div class="toast-container" id="toast-container"></div>
+
+<script>
+/* ===================== Lua Obfuscator Engine (A1-A18) ===================== */
+(function (global) {
+  "use strict";
+  const KEYWORDS = new Set(["and","break","do","else","elseif","end","false","for","function","goto","if","in","local","nil","not","or","repeat","return","then","true","until","while"]);
+  const RESERVED_NAMES = new Set(["self","_G","_ENV","print","pairs","ipairs","next","type","tostring","tonumber","pcall","xpcall","error","assert","select","unpack","rawget","rawset","rawequal","rawlen","setmetatable","getmetatable","require","loadstring","load","collectgarbage","os","io","math","string","table","coroutine","utf8","bit32","debug","game","workspace","script","shared","plugin","wait","spawn","delay","tick","time","elapsedTime","Instance","Vector2","Vector3","CFrame","Color3","UDim","UDim2","Ray","Region3","BrickColor","Enum","TweenInfo","NumberSequence","ColorSequence","NumberRange","PhysicalProperties","Random","DateTime","task","warn","settings","UserSettings","typeof","newproxy"]);
+  const PUNCT_MULTI = ["...","..","::","==","~=","<=",">=","//","<<",">>"];
+  const PUNCT_SINGLE = "+-*/%^#&~|<>=(){}[];:,.".split("");
+
+  function matchLongBracketOpen(src, pos) {
+    if (src[pos] !== "[") return null;
+    let j = pos + 1, eq = 0;
+    while (src[j] === "=") { eq++; j++; }
+    if (src[j] === "[") return eq;
+    return null;
+  }
+
+  // A7, A10, A17: Line tracking + throw error on unclosed strings
+  function tokenize(src) {
+    const tokens = [];
+    let i = 0, line = 1;
+    const n = src.length;
+    function peek(off) { return src[i + (off || 0)]; }
+    function advance(count) {
+      for (let k = 0; k < count; k++) {
+        if (src[i] === "\n") line++;
+        i++;
+      }
+    }
+
+    while (i < n) {
+      const c = src[i];
+      if (/\s/.test(c)) {
+        const s = i, startLine = line;
+        while (i < n && /\s/.test(src[i])) advance(1);
+        tokens.push({ type: "ws", value: src.slice(s, i), line: startLine });
+        continue;
+      }
+      if (c === "-" && peek(1) === "-") {
+        const s = i, startLine = line;
+        advance(2);
+        if (src[i] === "[") {
+          const eq = matchLongBracketOpen(src, i);
+          if (eq !== null) {
+            const close = "]" + "=".repeat(eq) + "]";
+            const idx = src.indexOf(close, i);
+            if (idx === -1) throw new Error(`Unclosed long comment at line ${startLine}`);
+            advance((idx + close.length) - i);
+            tokens.push({ type: "comment", value: src.slice(s, i), line: startLine });
+            continue;
+          }
+        }
+        while (i < n && src[i] !== "\n") advance(1);
+        tokens.push({ type: "comment", value: src.slice(s, i), line: startLine });
+        continue;
+      }
+      if (c === "[") {
+        const eq = matchLongBracketOpen(src, i);
+        if (eq !== null) {
+          const s = i, startLine = line;
+          const close = "]" + "=".repeat(eq) + "]";
+          const idx = src.indexOf(close, i + eq + 2);
+          if (idx === -1) throw new Error(`Unclosed long string at line ${startLine}`);
+          advance((idx + close.length) - i);
+          tokens.push({ type: "longstring", value: src.slice(s, i), line: startLine });
+          continue;
+        }
+      }
+      if (c === '"' || c === "'") {
+        const s = i, startLine = line, quote = c;
+        advance(1);
+        let closed = false;
+        while (i < n) {
+          if (src[i] === "\\") {
+            if (i + 1 < n) advance(2);
+            else advance(1);
+            continue;
+          }
+          if (src[i] === quote) { advance(1); closed = true; break; }
+          if (src[i] === "\n") break;
+          advance(1);
+        }
+        if (!closed) throw new Error(`Unclosed string literal at line ${startLine}`);
+        tokens.push({ type: "string", value: src.slice(s, i), quote, line: startLine });
+        continue;
+      }
+      if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(peek(1) || ""))) {
+        const s = i, startLine = line;
+        if (c === "0" && (peek(1) === "x" || peek(1) === "X")) {
+          advance(2);
+          while (i < n && /[0-9a-fA-F]/.test(src[i])) advance(1);
+        } else {
+          while (i < n && /[0-9.]/.test(src[i])) advance(1);
+          if (src[i] === "e" || src[i] === "E") {
+            advance(1);
+            if (src[i] === "+" || src[i] === "-") advance(1);
+            while (i < n && /[0-9]/.test(src[i])) advance(1);
+          }
+        }
+        tokens.push({ type: "number", value: src.slice(s, i), line: startLine });
+        continue;
+      }
+      if (/[A-Za-z_]/.test(c)) {
+        const s = i, startLine = line;
+        while (i < n && /[A-Za-z0-9_]/.test(src[i])) advance(1);
+        const value = src.slice(s, i);
+        tokens.push({ type: KEYWORDS.has(value) ? "keyword" : "name", value, line: startLine });
+        continue;
+      }
+      let matched = null;
+      for (const p of PUNCT_MULTI) { if (src.startsWith(p, i)) { matched = p; break; } }
+      if (matched) {
+        const startLine = line;
+        advance(matched.length);
+        tokens.push({ type: "punct", value: matched, line: startLine });
+        continue;
+      }
+      if (PUNCT_SINGLE.includes(c)) {
+        const startLine = line;
+        advance(1);
+        tokens.push({ type: "punct", value: c, line: startLine });
+        continue;
+      }
+      const startLine = line;
+      advance(1);
+      tokens.push({ type: "unknown", value: c, line: startLine });
+    }
+    return tokens;
+  }
+
+  // A11, A18: Syntax validation
+  function validateLua(src) {
+    try {
+      const tokens = tokenize(src);
+      const sig = tokens.filter(t => t.type !== "ws" && t.type !== "comment");
+      const blockStack = [];
+      const parenStack = [];
+      const pairs = { "(": ")", "{": "}", "[": "]" };
+      const closeToOpen = { ")": "(", "}": "{", "]": "[" };
+
+      for (let i = 0; i < sig.length; i++) {
+        const t = sig[i];
+        if (t.type === "punct") {
+          if (pairs[t.value]) parenStack.push({ ch: t.value, line: t.line });
+          else if (closeToOpen[t.value]) {
+            const top = parenStack.pop();
+            if (!top || top.ch !== closeToOpen[t.value]) {
+              return { valid: false, error: `Mismatched '${t.value}' at line ${t.line}`, line: t.line };
+            }
+          }
+        } else if (t.type === "keyword") {
+          if (t.value === "function" || t.value === "if" || t.value === "do" || t.value === "repeat") {
+            blockStack.push({ kw: t.value, line: t.line });
+          } else if (t.value === "end") {
+            const top = blockStack.pop();
+            if (!top || top.kw === "repeat") {
+              return { valid: false, error: `Unexpected 'end' at line ${t.line}`, line: t.line };
+            }
+          } else if (t.value === "until") {
+            const top = blockStack.pop();
+            if (!top || top.kw !== "repeat") {
+              return { valid: false, error: `Unexpected 'until' at line ${t.line}`, line: t.line };
+            }
+          }
+        }
+      }
+      if (parenStack.length > 0) {
+        const unclosed = parenStack[parenStack.length - 1];
+        return { valid: false, error: `Unclosed '${unclosed.ch}' at line ${unclosed.line}`, line: unclosed.line };
+      }
+      if (blockStack.length > 0) {
+        const unclosed = blockStack[blockStack.length - 1];
+        return { valid: false, error: `Unclosed '${unclosed.kw}' block at line ${unclosed.line}`, line: unclosed.line };
+      }
+      return { valid: true };
+    } catch (e) {
+      return { valid: false, error: e.message };
+    }
+  }
+
+  function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+  // A16: Intentional lI1O0 charset
+  function randomName(len) {
+    const first = "lIO", rest = "lI1O0";
+    let s = first[randInt(0, first.length - 1)];
+    for (let i = 1; i < len; i++) s += rest[randInt(0, rest.length - 1)];
+    return s;
+  }
+  function uniqueRandomName(len, used) {
+    let name;
+    do { name = randomName(len); } while (used.has(name) || KEYWORDS.has(name) || RESERVED_NAMES.has(name));
+    used.add(name);
+    return name;
+  }
+
+  // A1, A2, A3, A8, A13: Scope-aware renaming with for-loops and vararg support
+  function applyScopedRenaming(tokens, options, used) {
+    const scopeStack = [new Map()];
+    const sigIndices = [];
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i].type !== "ws" && tokens[i].type !== "comment") sigIndices.push(i);
+    }
+
+    function pushScope() { scopeStack.push(new Map()); }
+    function popScope() { if (scopeStack.length > 1) scopeStack.pop(); }
+    function declareName(name) {
+      if (RESERVED_NAMES.has(name) || KEYWORDS.has(name)) return name;
+      const current = scopeStack[scopeStack.length - 1];
+      const obf = uniqueRandomName(options.nameLength, used);
+      current.set(name, obf);
+      return obf;
+    }
+    function lookupName(name) {
+      for (let s = scopeStack.length - 1; s >= 0; s--) {
+        if (scopeStack[s].has(name)) return scopeStack[s].get(name);
+      }
+      return null;
+    }
+
+    const out = tokens.slice();
+    for (let si = 0; si < sigIndices.length; si++) {
+      const idx = sigIndices[si];
+      const t = out[idx];
+      const prevSig = si > 0 ? out[sigIndices[si - 1]] : null;
+
+      if (t.type === "keyword") {
+        if (t.value === "local") {
+          const nextIdx = sigIndices[si + 1];
+          const next = nextIdx !== undefined ? out[nextIdx] : null;
+          if (next && next.type === "keyword" && next.value === "function") {
+            // local function foo(...)
+            const fnNameIdx = sigIndices[si + 2];
+            if (fnNameIdx !== undefined && out[fnNameIdx].type === "name" && options.renameFunctions) {
+              out[fnNameIdx] = { ...out[fnNameIdx], value: declareName(out[fnNameIdx].value) };
+            }
+            pushScope();
+            let p = si + 3;
+            if (sigIndices[p] !== undefined && out[sigIndices[p]].value === "(") {
+              p++;
+              while (p < sigIndices.length && out[sigIndices[p]].value !== ")") {
+                const pt = out[sigIndices[p]];
+                if (pt.type === "name" && options.renameLocals) {
+                  out[sigIndices[p]] = { ...pt, value: declareName(pt.value) };
+                }
+                p++;
+              }
+            }
+            si = p;
+            continue;
+          } else if (options.renameLocals) {
+            // local a, b = ...
+            let p = si + 1;
+            while (p < sigIndices.length) {
+              const vt = out[sigIndices[p]];
+              if (vt.type === "name") {
+                out[sigIndices[p]] = { ...vt, value: declareName(vt.value) };
+                p++;
+                if (p < sigIndices.length && out[sigIndices[p]].value === ",") { p++; continue; }
+              }
+              break;
+            }
+            si = p - 1;
+            continue;
+          }
+        } else if (t.value === "function") {
+          pushScope();
+          let p = si + 1;
+          while (p < sigIndices.length && (out[sigIndices[p]].type === "name" || out[sigIndices[p]].value === "." || out[sigIndices[p]].value === ":")) p++;
+          if (p < sigIndices.length && out[sigIndices[p]].value === "(") {
+            p++;
+            while (p < sigIndices.length && out[sigIndices[p]].value !== ")") {
+              const pt = out[sigIndices[p]];
+              if (pt.type === "name" && options.renameLocals) {
+                out[sigIndices[p]] = { ...pt, value: declareName(pt.value) };
+              }
+              p++;
+            }
+          }
+          si = p;
+          continue;
+        } else if (t.value === "for") {
+          // A2, A13: for i = ... or for k, v in ...
+          pushScope();
+          if (options.renameLocals) {
+            let p = si + 1;
+            while (p < sigIndices.length) {
+              const vt = out[sigIndices[p]];
+              if (vt.type === "name") {
+                out[sigIndices[p]] = { ...vt, value: declareName(vt.value) };
+                p++;
+                if (p < sigIndices.length && out[sigIndices[p]].value === ",") { p++; continue; }
+              }
+              break;
+            }
+            si = p - 1;
+          }
+          continue;
+        } else if (t.value === "do") {
+          // Only push scope if not preceded by 'for' or 'while' (actually 'for' already pushed, 'while' doesn't declare vars)
+          if (!prevSig || prevSig.value !== "for") pushScope();
+          continue;
+        } else if (t.value === "if" || t.value === "repeat") {
+          pushScope();
+          continue;
+        } else if (t.value === "else" || t.value === "elseif") {
+          popScope();
+          pushScope();
+          continue;
+        } else if (t.value === "end" || t.value === "until") {
+          popScope();
+          continue;
+        }
+      } else if (t.type === "name") {
+        if (prevSig && prevSig.type === "punct" && (prevSig.value === "." || prevSig.value === ":")) continue;
+        const renamed = lookupName(t.value);
+        if (renamed) out[idx] = { ...t, value: renamed };
+      }
+    }
+    return out;
+  }
+
+  function decodeLuaStringLiteral(raw) {
+    const s = raw.slice(1, -1);
+    let out = "";
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === "\\") {
+        const n = s[i + 1];
+        const map = { n: "\n", t: "\t", r: "\r", a: "\x07", b: "\b", f: "\f", v: "\v", "\\": "\\", '"': '"', "'": "'", "\n": "\n" };
+        if (map[n] !== undefined) { out += map[n]; i++; continue; }
+        if (/[0-9]/.test(n)) {
+          let j = i + 1, digits = "";
+          while (j < s.length && digits.length < 3 && /[0-9]/.test(s[j])) { digits += s[j]; j++; }
+          out += String.fromCharCode(parseInt(digits, 10) % 256);
+          i = j - 1;
+          continue;
+        }
+        out += n; i++; continue;
+      }
+      out += s[i];
+    }
+    return out;
+  }
+
+  // A9: UTF-8 encoding via TextEncoder
+  function stringToByteList(str) {
+    return Array.from(new TextEncoder().encode(str));
+  }
+
+  function hashWatermark(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(16).padStart(8, "0");
+  }
+
+  // A5, A15: Real decoder call + marker comment for watermark
+  function applyStringEncryption(tokens, decoderFnName, tableName, watermark) {
+    const pool = [];
+    const newTokens = tokens.map((t) => {
+      if (t.type !== "string") return t;
+      const decoded = decodeLuaStringLiteral(t.value);
+      const bytes = stringToByteList(decoded);
+      const idx = pool.length;
+      pool.push(bytes);
+      return { type: "raw", value: `${decoderFnName}(${idx})`, line: t.line };
+    });
+
+    let wmCall = "";
+    let wmComment = "";
+    if (watermark) {
+      const wmIdx = pool.length;
+      pool.push(stringToByteList(watermark));
+      wmComment = `--[[WM:${hashWatermark(watermark)}]]\n`;
+      wmCall = `local _=${decoderFnName}(${wmIdx})\n`;
+    }
+
+    if (pool.length === 0) return { tokens: newTokens, decoderCode: "" };
+    const poolLiteral = "{" + pool.map(bytes => "{" + bytes.join(",") + "}").join(",") + "}";
+    const decoderCode = `${wmComment}local ${tableName}=${poolLiteral}\nlocal function ${decoderFnName}(i)local t=${tableName}[i+1] local s="" for k=1,#t do s=s..string.char(t[k]) end return s end\n${wmCall}`;
+    return { tokens: newTokens, decoderCode };
+  }
+
+  function junkStatement(used, nameLen) {
+    const a = uniqueRandomName(nameLen, used);
+    const n1 = randInt(1, 999), n2 = randInt(1, 999);
+    const ops = ["+", "-", "*"];
+    const op = ops[randInt(0, ops.length - 1)];
+    const kinds = [
+      () => `local ${a}=(${n1}${op}${n2})`,
+      () => `local ${a}=${n1} if ${a}>${n2 + 100000} then ${a}=0 end`,
+      () => `local ${a}={${n1},${n2},${n1 + n2}}`,
+      () => `do local ${a}=${n1} end`,
+    ];
+    return kinds[randInt(0, kinds.length - 1)]();
+  }
+
+  // A4: Statement-safe junk injection
+  function injectJunkSafe(tokens, density, used, nameLen) {
+    if (density <= 0) return tokens;
+    const out = [];
+    let inReturnOrBreak = false;
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      out.push(t);
+      if (t.type === "keyword" && (t.value === "return" || t.value === "break" || t.value === "goto")) {
+        inReturnOrBreak = true;
+      }
+      if (t.type === "ws" && t.value.includes("\n")) {
+        inReturnOrBreak = false;
+      }
+      if (!inReturnOrBreak && t.type === "keyword" && (t.value === "do" || t.value === "then" || t.value === "else")) {
+        if (Math.random() < density / 100) {
+          out.push({ type: "ws", value: " " });
+          out.push({ type: "raw", value: junkStatement(used, nameLen) });
+          out.push({ type: "ws", value: " " });
+        }
+      }
+    }
+    return out;
+  }
+
+  // A6: Prevent a--b becoming a comment when minifying
+  function needsSeparator(a, b) {
+    const w = (t) => t.type === "name" || t.type === "keyword" || t.type === "number" || t.type === "raw";
+    if (w(a) && w(b)) return true;
+    if (a.value === "-" && b.value === "-") return true;
+    return false;
+  }
+
+  function render(tokens, minify) {
+    let out = "";
+    let prev = null;
+    for (const t of tokens) {
+      if (t.type === "comment") { if (!minify) out += t.value; continue; }
+      if (t.type === "ws") { if (minify) continue; out += t.value; continue; }
+      if (minify && prev && needsSeparator(prev, t)) out += " ";
+      out += t.value;
+      prev = t;
+    }
+    return out;
+  }
+
+  // A12: Async obfuscate to prevent UI freeze
+  async function obfuscateAsync(source, options) {
+    options = Object.assign({
+      minify: true, renameLocals: true, renameFunctions: false,
+      encryptStrings: true, junkCode: true, junkDensity: 8,
+      watermark: "", nameLength: 5
+    }, options || {});
+
+    const val = validateLua(source);
+    if (!val.valid) throw new Error(val.error);
+
+    let tokens = tokenize(source);
+    await new Promise(r => setTimeout(r, 0));
+
+    const used = new Set();
+    if (options.renameLocals || options.renameFunctions) {
+      tokens = applyScopedRenaming(tokens, options, used);
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    let decoderCode = "";
+    if (options.encryptStrings) {
+      const decoderFnName = uniqueRandomName(Math.max(5, options.nameLength), used);
+      const tableName = uniqueRandomName(Math.max(5, options.nameLength), used);
+      const result = applyStringEncryption(tokens, decoderFnName, tableName, options.watermark);
+      tokens = result.tokens;
+      decoderCode = result.decoderCode;
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    if (options.junkCode) {
+      tokens = injectJunkSafe(tokens, options.junkDensity, used, options.nameLength);
+    }
+
+    let outCode = render(tokens, options.minify);
+    if (decoderCode) outCode = decoderCode + outCode;
+    return outCode;
+  }
+
+  function formatLua(source) {
+    const lines = source.split("\n");
+    let indent = 0;
+    const out = [];
+    for (let raw of lines) {
+      const line = raw.trim();
+      if (!line) { out.push(""); continue; }
+      if (/^(end|else|elseif|until)\b/.test(line)) indent = Math.max(0, indent - 1);
+      out.push("  ".repeat(indent) + line);
+      if (/\b(then|do|repeat)\s*$/.test(line) || /^(function|local\s+function)\b/.test(line) && !/\bend\s*$/.test(line)) {
+        indent++;
+      } else if (/^(else|elseif)\b/.test(line)) {
+        indent++;
+      }
+    }
+    return out.join("\n");
+  }
+
+  global.LuaObfuscator = { obfuscateAsync, tokenize, validateLua, formatLua };
+})(window);
+
+/* ===================== UI Logic (B1-B10) ===================== */
+(function () {
+  "use strict";
+  const inputEl = document.getElementById("input-code");
+  const outputEl = document.getElementById("output-code");
+  const editorPanel = document.getElementById("editor-panel");
+  const fileInput = document.getElementById("file-input");
+  const clearBtn = document.getElementById("clear-input");
+  const runBtn = document.getElementById("run-obfuscate");
+  const copyBtn = document.getElementById("copy-output");
+  const downloadBtn = document.getElementById("download-output");
+  const btnFormat = document.getElementById("btn-format");
+  const btnSyntax = document.getElementById("btn-syntax");
+  const themeToggle = document.getElementById("theme-toggle");
+  const inputStats = document.getElementById("input-stats");
+  const outputStats = document.getElementById("output-stats");
+  const optMinify = document.getElementById("opt-minify");
+  const optRename = document.getElementById("opt-rename");
+  const optRenameFunctions = document.getElementById("opt-rename-functions");
+  const optEncrypt = document.getElementById("opt-encrypt");
+  const optJunk = document.getElementById("opt-junk");
+  const optJunkDensity = document.getElementById("opt-junk-density");
+  const junkDensityLabel = document.getElementById("junk-density-label");
+  const optNameLength = document.getElementById("opt-name-length");
+  const nameLengthLabel = document.getElementById("name-length-label");
+  const optWatermark = document.getElementById("opt-watermark");
+  const junkDensityRow = document.getElementById("junk-density-row");
+  const toastContainer = document.getElementById("toast-container");
+  let uploadedFileName = "obfuscated.lua";
+
+  // B3: Toast Notification
+  function showToast(msg, type = "info") {
+    const el = document.createElement("div");
+    el.className = `toast ${type}`;
+    el.textContent = msg;
+    toastContainer.appendChild(el);
+    setTimeout(() => { el.remove(); }, 3200);
+  }
+
+  // B2: Theme Toggle
+  const savedTheme = localStorage.getItem("lua_obf_theme");
+  if (savedTheme) document.documentElement.setAttribute("data-theme", savedTheme);
+  themeToggle.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    const next = cur === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("lua_obf_theme", next);
+    showToast(`เปลี่ยนเป็นธีม ${next === "dark" ? "Dark" : "Light"}`);
+  });
+
+  // B6: Realtime stats
+  function updateInputStats() {
+    const text = inputEl.value;
+    const lines = text.length ? text.split("\n").length : 0;
+    inputStats.textContent = `${lines} บรรทัด · ${text.length} ตัวอักษร`;
+  }
+
+  function densityLabel(v) {
+    if (v == 0) return "ปิด (0%)";
+    if (v <= 10) return `น้อย (${v}%)`;
+    if (v <= 25) return `ปานกลาง (${v}%)`;
+    if (v <= 40) return `มาก (${v}%)`;
+    return `สูงสุด (${v}%)`;
+  }
+
+  optJunkDensity.addEventListener("input", () => { junkDensityLabel.textContent = densityLabel(Number(optJunkDensity.value)); });
+  optNameLength.addEventListener("input", () => { nameLengthLabel.textContent = `${optNameLength.value} ตัวอักษร (lI1O0)`; });
+  optJunk.addEventListener("change", () => { junkDensityRow.style.opacity = optJunk.checked ? "1" : "0.4"; optJunkDensity.disabled = !optJunk.checked; });
+  inputEl.addEventListener("input", updateInputStats);
+
+  function loadFile(file) {
+    if (!file) return;
+    uploadedFileName = file.name.replace(/\.lua$|\.txt$/i, "") + "_obf.lua";
+    const reader = new FileReader();
+    reader.onload = () => { inputEl.value = reader.result; updateInputStats(); showToast(`โหลดไฟล์ ${file.name} แล้ว`, "ok"); };
+    reader.onerror = () => showToast("อ่านไฟล์ไม่สำเร็จ", "err");
+    reader.readAsText(file);
+  }
+
+  fileInput.addEventListener("change", (e) => loadFile(e.target.files[0]));
+
+  // B8: Drag & Drop .lua
+  editorPanel.addEventListener("dragover", (e) => { e.preventDefault(); editorPanel.classList.add("drag-over"); });
+  editorPanel.addEventListener("dragleave", () => editorPanel.classList.remove("drag-over"));
+  editorPanel.addEventListener("drop", (e) => {
+    e.preventDefault();
+    editorPanel.classList.remove("drag-over");
+    if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]);
+  });
+
+  clearBtn.addEventListener("click", () => { inputEl.value = ""; updateInputStats(); inputEl.focus(); });
+
+  // B5: Format & Test Syntax
+  btnFormat.addEventListener("click", () => {
+    if (!inputEl.value.trim()) return showToast("ยังไม่มีโค้ดให้จัดรูปแบบ", "err");
+    inputEl.value = window.LuaObfuscator.formatLua(inputEl.value);
+    updateInputStats();
+    showToast("จัดรูปแบบโค้ดแล้ว", "ok");
+  });
+
+  btnSyntax.addEventListener("click", () => {
+    if (!inputEl.value.trim()) return showToast("ยังไม่มีโค้ดให้ตรวจสอบ", "err");
+    const res = window.LuaObfuscator.validateLua(inputEl.value);
+    if (res.valid) showToast("Syntax ถูกต้อง (Balance ปกติ)", "ok");
+    else showToast(res.error, "err");
+  });
+
+  async function runObfuscate() {
+    const source = inputEl.value;
+    if (!source.trim()) { showToast("ยังไม่มีโค้ดให้ obfuscate", "err"); return; }
+    runBtn.disabled = true;
+    runBtn.textContent = "กำลังประมวลผล...";
+    try {
+      const options = {
+        minify: optMinify.checked,
+        renameLocals: optRename.checked,
+        renameFunctions: optRenameFunctions.checked,
+        encryptStrings: optEncrypt.checked,
+        junkCode: optJunk.checked,
+        junkDensity: Number(optJunkDensity.value),
+        nameLength: Number(optNameLength.value),
+        watermark: optWatermark.value.trim(),
+      };
+      const result = await window.LuaObfuscator.obfuscateAsync(source, options);
+      outputEl.value = result;
+      const lines = result.length ? result.split("\n").length : 0;
+      const ratio = source.length ? Math.round((result.length / source.length) * 100) : 0;
+      outputStats.textContent = `${lines} บรรทัด · ${result.length} ตัวอักษร · ${ratio}% ของขนาดเดิม`;
+      copyBtn.disabled = false;
+      downloadBtn.disabled = false;
+      showToast("Obfuscate เสร็จสมบูรณ์", "ok");
+    } catch (err) {
+      showToast("ข้อผิดพลาด: " + err.message, "err");
+    } finally {
+      runBtn.disabled = false;
+      runBtn.textContent = "Obfuscate";
+    }
+  }
+
+  runBtn.addEventListener("click", runObfuscate);
+
+  // B7: Ctrl+Enter / Cmd+Enter
+  inputEl.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      runObfuscate();
+    }
+  });
+
+  copyBtn.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(outputEl.value); showToast("คัดลอกผลลัพธ์แล้ว", "ok"); }
+    catch (e) { outputEl.select(); document.execCommand("copy"); showToast("คัดลอกผลลัพธ์แล้ว", "ok"); }
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    const blob = new Blob([outputEl.value], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = uploadedFileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`ดาวน์โหลด ${uploadedFileName} แล้ว`, "ok");
+  });
+
+  updateInputStats();
+})();
+</script>
+</body>
+</html>
